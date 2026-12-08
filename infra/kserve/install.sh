@@ -102,7 +102,14 @@ log "Runtimes de modèles (ClusterServingRuntimes : sklearn, triton, ...)"
 # contrôleur llmisvc : il doit tourner pendant l'apply (relance après KSERVE_LIGHT=1).
 k -n kserve scale deploy/llmisvc-controller-manager --replicas=1
 k -n kserve rollout status deploy/llmisvc-controller-manager --timeout=300s
-retry 6 k apply --server-side --force-conflicts -f "${KSERVE_URL}/kserve-cluster-resources.yaml"
+# KServe v0.21.0 publie un LLMInferenceServiceConfig (kserve-config-sglang-template) dont le
+# modèle utilise un champ absent de l'API v1alpha2 (.Spec.TrustRemoteCode) : le webhook le
+# refuse toujours. Il ne sert qu'aux LLM, inutiles ici : on l'exclut avant l'apply.
+CLUSTER_RES=$(mktemp --suffix=.yaml)
+curl -fsSL "${KSERVE_URL}/kserve-cluster-resources.yaml" |
+  awk 'BEGIN{RS="\n---\n"; ORS="\n---\n"} !/\n  name: kserve-config-sglang-template\n/' >"${CLUSTER_RES}"
+retry 6 k apply --server-side --force-conflicts -f "${CLUSTER_RES}"
+rm -f "${CLUSTER_RES}"
 
 if [ "${KSERVE_LIGHT:-1}" = "1" ]; then
   # Contrôleurs des LLMInferenceService et du cache LocalModel : non utilisés dans
