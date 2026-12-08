@@ -1,0 +1,10 @@
+No settings file detected at /home/user/Bureau/3 eme cycle/mlops2/mlops-cours-2026-wassim-may/modelscan-settings.toml. Using defaults. 
+
+
+--- Summary ---
+
+ No issues found! 🎉
+
+--- Skipped --- 
+
+Total skipped: 1 - run with --show-skipped to see the full list.
