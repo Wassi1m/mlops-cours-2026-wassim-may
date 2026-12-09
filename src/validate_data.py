@@ -33,6 +33,7 @@ REFERENCE_CSV = Path("data/processed/train.csv")  # données d'entraînement (sr
 REPORT_JSON = Path("reports/validation.json")
 REPORT_HTML = Path("reports/validation.html")
 MOSTLY = 0.99  # tolérance des contrôles de valeurs : jusqu'à 1 % hors domaine
+MEAN_FACTOR = 3  # moyenne d'une colonne numérique : à un facteur 3 près de l'entraînement
 NUMERIC_TYPES = ["int64", "int32", "float64", "float32", "Int64", "Float64"]
 TEXT_TYPES = ["object", "str", "string", "category"]
 
@@ -72,6 +73,24 @@ def build_expectations(cfg: DatasetConfig, ref: pd.DataFrame) -> list:
                 mostly=MOSTLY,
             )
         )
+
+    # 3 bis. Numériques : ordre de grandeur de la moyenne (mission du Lab 3). Une erreur
+    #    d'unité appliquée à toute la colonne (mois -> années : / 12, DM -> milliers : / 1000)
+    #    reste dans les bornes larges ci-dessus, mais change la moyenne d'un facteur >= 10.
+    #    Facteur MEAN_FACTOR toléré : le drift simulé (x 1,4 au plus) passe, il relève de
+    #    detect_drift. Colonnes de moyenne nulle ou négative : pas de contrôle de rapport.
+    for col in numeric:
+        mean = float(ref[col].mean())
+        if mean > 0:
+            add(
+                E.ExpectColumnMeanToBeBetween(
+                    column=col,
+                    min_value=round(mean / MEAN_FACTOR, 4),
+                    max_value=round(mean * MEAN_FACTOR, 4),
+                    description=f"Moyenne à un facteur {MEAN_FACTOR} près de l'entraînement "
+                    f"({mean:.4g}) : pas d'erreur d'unité",
+                )
+            )
 
     # 4. Catégorielles : modalités vues à l'entraînement (une autre est inconnue du modèle)
     for col in categorical:
