@@ -7,7 +7,11 @@
 FROM python:3.12-slim AS builder
 WORKDIR /build
 COPY packaging/requirements.txt .
-RUN pip install --no-cache-dir --target=/deps -r requirements.txt
+RUN pip install --no-cache-dir --target=/deps -r requirements.txt \
+    # Mission du Lab 4 : les suites de tests des bibliothèques (numpy…) ne servent pas à
+    # répondre aux requêtes ; leurs __pycache__ partent avec elles. Les autres __pycache__
+    # restent : sans eux, Python recompilerait tout à chaque démarrage (démarrage à froid).
+    && find /deps -depth -type d \( -name tests -o -name test \) -exec rm -rf {} +
 
 # --- Stage 2 : runtime — uniquement ce qui sert à répondre aux requêtes ---------------
 FROM python:3.12-slim AS runtime

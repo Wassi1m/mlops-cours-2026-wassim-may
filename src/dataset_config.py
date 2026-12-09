@@ -18,10 +18,14 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
 import yaml
+
+# pandas n'est importé que par les méthodes qui s'en servent (comme scikit-learn et numpy
+# plus bas) : l'API de serving (Lab 4) lit ce module sans pandas, absent de son image.
+if TYPE_CHECKING:
+    import pandas as pd
 
 DEFAULT_PATH = os.environ.get("DATASET_CONFIG", "dataset.yaml")
 
@@ -36,6 +40,8 @@ class SensitiveAttribute:
 
     def groups(self, df: pd.DataFrame) -> pd.Series:
         """Renvoie le groupe de chaque ligne (colonne découpée si ``bins``)."""
+        import pandas as pd
+
         values = df[self.column]
         if self.bins is None:
             return values.astype(str).rename(self.column)
@@ -101,6 +107,8 @@ class DatasetConfig:
 
     def sensitive_frame(self, df: pd.DataFrame) -> pd.DataFrame:
         """Un DataFrame avec un groupe par attribut sensible (pour Fairlearn)."""
+        import pandas as pd
+
         return pd.concat([s.groups(df) for s in self.sensitive], axis=1)
 
     # ------------------------------------------------------------- modélisation
@@ -153,6 +161,8 @@ class DatasetConfig:
         Le float64 rend la signature MLflow et l'export ONNX robustes (un entier
         envoyé à l'API est accepté comme un réel).
         """
+        import pandas as pd
+
         X, y = self.split_xy(pd.read_csv(path))
         X[self.numeric] = X[self.numeric].astype("float64")
         return X, y
