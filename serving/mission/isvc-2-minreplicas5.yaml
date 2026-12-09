@@ -1,0 +1,31 @@
+# Mission Lab 5 — essai 2 : UN seul changement par rapport à la référence,
+# minReplicas 1 -> 5 (hypothèse : la montée de 1 à 5 pods sous charge allonge la queue et la P95).
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: scoring-model
+  namespace: scoring
+  annotations:
+    serving.kserve.io/deploymentMode: Knative
+    serving.kserve.io/enable-tag-routing: "true"     # adresses dédiées latest-… et prev-…
+    autoscaling.knative.dev/window: "60s"
+    autoscaling.knative.dev/scale-down-delay: "30s"
+spec:
+  predictor:
+    minReplicas: 5          # <--- essai 2 : 1 -> 5 (5 pods chauds en permanence)
+    maxReplicas: 5
+    scaleMetric: rps
+    scaleTarget: 200
+    containers:
+      - name: kserve-container
+        image: localhost:5001/scoring-api:2.0.0  # <--- nouvelle image
+        imagePullPolicy: IfNotPresent
+        ports:
+          - containerPort: 8000
+            protocol: TCP
+        resources:
+          requests: {cpu: "200m", memory: "256Mi"}
+          limits: {cpu: "1", memory: "512Mi"}
+        readinessProbe:
+          httpGet: {path: /health, port: 8000}
+
