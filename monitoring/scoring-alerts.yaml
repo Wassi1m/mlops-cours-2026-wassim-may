@@ -47,6 +47,23 @@ spec:
           expr: |
             sum by (namespace) (rate(ml_predictions_total{isvc="scoring-model",outcome="1"}[6h]))
             / sum by (namespace) (rate(ml_predictions_total{isvc="scoring-model"}[6h]))
+        # Mission du Lab 7 : le même taux, par groupe sensible (attribute, group de dataset.yaml)
+        - record: scoring:group_positive_rate:ratio_rate5m
+          expr: |
+            sum by (namespace, attribute, group) (
+              rate(ml_predictions_by_group_total{isvc="scoring-model",outcome="1"}[5m]))
+            / sum by (namespace, attribute, group) (
+              rate(ml_predictions_by_group_total{isvc="scoring-model"}[5m]))
+        - record: scoring:group_positive_rate:ratio_rate6h
+          expr: |
+            sum by (namespace, attribute, group) (
+              rate(ml_predictions_by_group_total{isvc="scoring-model",outcome="1"}[6h]))
+            / sum by (namespace, attribute, group) (
+              rate(ml_predictions_by_group_total{isvc="scoring-model"}[6h]))
+        - record: scoring:group_predictions:rate5m
+          expr: |
+            sum by (namespace, attribute, group) (
+              rate(ml_predictions_by_group_total{isvc="scoring-model"}[5m]))
 
     - name: scoring.alerts
       interval: 30s
@@ -105,6 +122,21 @@ spec:
             summary: "Scoring : taux de décisions positives anormal"
             description: "Écart de {{ $value | humanizePercentage }} avec les 6 dernières heures."
             runbook: "monitoring/runbooks.md#scoringpositiverateshift"
+
+        # Mission du Lab 7 : un seul groupe change, le taux global ne bouge presque pas
+        - alert: ScoringGroupPositiveRateShift
+          expr: |
+            abs(scoring:group_positive_rate:ratio_rate5m{namespace="scoring"}
+                - scoring:group_positive_rate:ratio_rate6h{namespace="scoring"}) > 0.10
+            and scoring:group_predictions:rate5m{namespace="scoring"} * 300 > 100
+          for: 2m
+          labels: {severity: warning, team: ml-platform}
+          annotations:
+            summary: "Scoring : taux de refus anormal pour {{ $labels.attribute }} = {{ $labels.group }}"
+            description: >-
+              Écart de {{ $value | humanizePercentage }} avec les 6 dernières heures pour ce
+              groupe, alors que le taux global peut rester stable (équité).
+            runbook: "monitoring/runbooks.md#scoringgrouppositiverateshift"
 
         - alert: ScoringNoReplicaAvailable
           expr: |

@@ -1,0 +1,60 @@
+# Récepteur de webhook de test, DANS le cluster (Lab 7, étape 8.2) : remplace webhook.site
+# (aucune alerte ne sort du cluster). Il journalise chaque POST reçu ; lecture :
+#   kubectl logs -n monitoring deploy/alert-sink
+# Secret slack-webhook : url=http://alert-sink.monitoring.svc:8080/slack
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-sink
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: alert-sink}
+  template:
+    metadata:
+      labels: {app: alert-sink}
+    spec:
+      containers:
+        - name: sink
+          image: python:3.12-slim
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import json
+              from http.server import BaseHTTPRequestHandler, HTTPServer
+
+              class H(BaseHTTPRequestHandler):
+                  def do_POST(self):
+                      body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                      try:
+                          msg = json.loads(body)
+                          titles = [a.get("title") for a in msg.get("attachments", [])]
+                          print("ALERTE", self.path, json.dumps(titles, ensure_ascii=False))
+                      except ValueError:
+                          titles = None
+                      print(body.decode(errors="replace"))
+                      self.send_response(200)
+                      self.end_headers()
+                      self.wfile.write(b"ok")
+
+                  def log_message(self, *args):
+                      pass
+
+              HTTPServer(("0.0.0.0", 8080), H).serve_forever()
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-sink
+  namespace: monitoring
+spec:
+  selector: {app: alert-sink}
+  ports:
+    - port: 8080
+      targetPort: 8080

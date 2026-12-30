@@ -1,0 +1,80 @@
+{
+  "timestamp": "2026-12-30T19:22:51+00:00",
+  "namespace": "scoring",
+  "isvc": "scoring-model",
+  "window": "5m",
+  "stable": "scoring-model-predictor-00007",
+  "canary": "scoring-model-predictor-00008",
+  "canary_percent": 10,
+  "decision": "ROLLBACK",
+  "command": "uv run python -m pipelines.gitops rollback",
+  "checks": [
+    {
+      "check": "observabilité",
+      "status": "FAIL",
+      "detail": "canary non scrapé (up=0) : /metrics absent ou en erreur"
+    },
+    {
+      "check": "volume",
+      "status": "WAIT",
+      "detail": "stable 3974 / canary 0 requêtes /predict (minimum 100)"
+    },
+    {
+      "check": "erreurs",
+      "status": "WAIT",
+      "detail": "5xx canary 0.00% (stable 0.00%, max 1.00%)"
+    },
+    {
+      "check": "latence",
+      "status": "WAIT",
+      "detail": "P95 indisponible (pas de trafic sur une révision ?)"
+    },
+    {
+      "check": "scores",
+      "status": "WAIT",
+      "detail": "histogramme des scores indisponible"
+    },
+    {
+      "check": "décisions",
+      "status": "WAIT",
+      "detail": "aucune décision sur une des révisions"
+    }
+  ],
+  "stats": {
+    "scoring-model-predictor-00007": {
+      "model_version": "11",
+      "api_version": "2.1.72",
+      "threshold": "0.3182",
+      "requests": 3974,
+      "predictions": 3974,
+      "error_rate": 0.0,
+      "p95_ms": 4.8,
+      "positive_rate": 0.5896688741721854,
+      "mean_score": 0.4116787786436396,
+      "up": 1.0
+    },
+    "scoring-model-predictor-00008": {
+      "model_version": null,
+      "api_version": null,
+      "threshold": null,
+      "requests": 0,
+      "predictions": 0,
+      "error_rate": 0.0,
+      "p95_ms": null,
+      "positive_rate": null,
+      "mean_score": null,
+      "up": 0.0
+    }
+  },
+  "queries": {
+    "requests": "sum by (revision) (increase(http_requests_total{namespace=\"scoring\",isvc=\"scoring-model\",handler=\"/predict\"}[5m]))",
+    "errors": "sum by (revision) (increase(http_requests_total{namespace=\"scoring\",isvc=\"scoring-model\",handler=\"/predict\",code=~\"5..\"}[5m]))",
+    "predictions": "sum by (revision) (increase(ml_predictions_total{namespace=\"scoring\",isvc=\"scoring-model\"}[5m]))",
+    "positives": "sum by (revision) (increase(ml_predictions_total{namespace=\"scoring\",isvc=\"scoring-model\",outcome=\"1\"}[5m]))",
+    "score_sum": "sum by (revision) (increase(ml_prediction_score_sum{namespace=\"scoring\",isvc=\"scoring-model\"}[5m]))",
+    "p95_seconds": "histogram_quantile(0.95, sum by (revision, le) (rate(ml_inference_latency_seconds_bucket{namespace=\"scoring\",isvc=\"scoring-model\"}[5m])))",
+    "score_buckets": "sum by (revision, le) (increase(ml_prediction_score_bucket{namespace=\"scoring\",isvc=\"scoring-model\"}[5m]))",
+    "model_info": "max by (revision, model_version, api_version, threshold) (ml_model_info{namespace=\"scoring\",isvc=\"scoring-model\"})",
+    "up": "max by (revision) (up{namespace=\"scoring\",isvc=\"scoring-model\"})"
+  }
+}

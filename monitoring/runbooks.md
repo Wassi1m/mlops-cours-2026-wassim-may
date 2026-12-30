@@ -72,6 +72,24 @@ changement de seuil ou de version (comparer `ml_model_info` par révision).
 **Agir** : drift → voir `ScoringDataDrift` ; nouvelle version → analyse du canary ; écart
 concentré sur un groupe sensible → prévenir le responsable conformité (Lab 8).
 
+## ScoringGroupPositiveRateShift
+
+**Signification** : pour un groupe sensible de `dataset.yaml` (labels `attribute` et `group`,
+par exemple `age = <25`), le taux de refus des 5 dernières minutes s'écarte de plus de 10 points
+de celui des 6 dernières heures, sur au moins 100 décisions. Le taux global peut rester stable :
+`ScoringPositiveRateShift` ne voit rien quand un groupe minoritaire change seul.
+
+**Confirmer** : dashboard, panneau « Taux de décisions positives par groupe sensible » ;
+dans Prometheus, `scoring:group_positive_rate:ratio_rate5m` et `…:ratio_rate6h` pour ce
+groupe. Dans Loki, les demandes du groupe :
+`{namespace="scoring", container="kserve-container"} |= "prediction" | json` ; leurs variables
+ont-elles changé (montant, durée) ? Une nouvelle version sert-elle ce trafic (`revision`) ?
+
+**Agir** : demandes du groupe réellement différentes (nouveau canal, campagne) → informer le
+métier, évaluer le modèle sur ce segment avant de ré-entraîner ; nouvelle version → retour
+arrière du canary ; dans tous les cas, un écart durable sur un groupe protégé est un sujet
+d'équité : prévenir le responsable conformité (Lab 8) et garder la trace de la décision.
+
 ## ScoringNoReplicaAvailable
 
 **Signification** : aucun pod de l'InferenceService `scoring-model` n'est prêt en production.
