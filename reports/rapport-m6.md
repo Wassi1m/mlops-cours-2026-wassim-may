@@ -148,6 +148,7 @@ légers ou cache KFP sur les étapes inchangées, image de base pré-tirée sur 
 | GitHub Actions : les 9 runs de CI scoring verts | `reports/m6/img/github-actions.png` |
 
 ![Argo CD](m6/img/argocd-applications.png)
+![Argo CD : scoring-prod](m6/img/argocd-scoring-prod.png)
 ![Run CT dans KFP](m6/img/kfp-ct-run.png)
 ![Gate de promotion](m6/img/kfp-gate-report.png)
 ![Canary 10 %](m6/img/argocd-prod-canary-10.png)
