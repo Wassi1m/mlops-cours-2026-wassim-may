@@ -75,6 +75,9 @@ Chaîne vérifiée : alerte de test `ScoringTestSlack` → récepteur (`[FIRING]
 `[RESOLVED]` à l'expiration), puis `[FIRING] ScoringDataDrift` pendant la démo
 (`reports/m7/img/prometheus-alerts.png`, `alertmanager.png`).
 
+![Prometheus : ScoringDataDrift firing](m7/img/prometheus-alerts.png)
+![Alertmanager : alertes routées vers scoring-slack](m7/img/alertmanager.png)
+
 Pourquoi un burn rate plutôt qu'un seuil brut : « plus de 1 % d'erreurs » réveille l'astreinte
 pour un pic d'une minute et ne dit rien de l'objectif. Le SLO (99,5 % sur 30 jours) donne un
 budget de 0,5 % ; un burn rate de 14,4 en consomme 2 % en une heure, ce qui mérite une page,
@@ -144,3 +147,5 @@ canary 50 % (20:18:06) → promote (20:20:47) → canary 10 % 2.0.0 (20:21:04) �
 | Prometheus : alertes ScoringDataDrift | `reports/m7/img/prometheus-alerts.png` |
 | Alertmanager : alertes actives | `reports/m7/img/alertmanager.png` |
 | Mission : ScoringGroupPositiveRateShift Firing | `reports/m7/img/mission-alerte-groupe-firing.png` |
+
+![Mission : ScoringGroupPositiveRateShift firing](m7/img/mission-alerte-groupe-firing.png)
