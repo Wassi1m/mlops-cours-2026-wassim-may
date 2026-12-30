@@ -23,7 +23,7 @@ services:
   airflow-apiserver:
     <<: *cours-mlops
     ports: !override
-      - "8082:8080"  # LOCAL (non commité) : 8081 pris par Apache sur ce poste
+      - "8081:8080"
     healthcheck:
       start_period: 300s
       interval: 30s
