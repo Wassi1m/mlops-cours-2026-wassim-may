@@ -30,6 +30,80 @@ intervention humaine.*
 > - Une démo complète dérive → ré-entraînement → prod, et un rapport sur le temps du cycle et
 >   les points d'attention.
 
+## Les notions du lab en 10 minutes (à lire avant de commencer)
+
+Jusqu'au Lab 5, chaque mise en production passait par vos mains : `docker build`, `docker push`,
+`kubectl apply`, `kubectl patch`, depuis votre VM. Personne d'autre ne peut refaire exactement
+la même chose, rien ne vérifie le code avant qu'il parte, et le modèle, entraîné une fois au
+Lab 1, ne suit pas les clients qui changent. Ce lab supprime ces gestes manuels.
+
+![Le Lab 6 en un coup d'œil](img/00-lab6-flux.png)
+
+Trois chaînes automatiques se partagent le travail. La **CI** (*Continuous Integration*,
+GitHub Actions) vérifie chaque push et chaque pull request : lint, tests, construction de
+l'image, publication sur **GHCR**, le registry d'images de GitHub. Le **CD** (*Continuous
+Deployment*, Argo CD) met à jour le cluster. Le **CT** (*Continuous Training*) ré-entraîne le
+modèle quand les données dérivent. Elles ne communiquent que par **Git** : un runner GitHub ne
+peut pas joindre votre cluster kind, mais votre cluster peut lire GitHub.
+
+![Trois chaînes, un seul point de rencontre : Git](img/01-trois-chaines.png)
+
+Le déploiement suit le principe **GitOps** : Git décrit l'état voulu (quel tag d'image, quelle
+part du canary), et **Argo CD**, installé dans le cluster, relit Git toutes les 1 à 2 minutes
+(réglage du lab, étape 3.1), le compare à l'état réel et corrige l'écart. Avec l'option **selfHeal**, une modification faite à la main
+(`kubectl patch`) est annulée : un changement de production devient un **commit**, que l'on
+peut relire et annuler. Les manifests sont organisés avec **Kustomize** : une base commune et
+un *overlay* par environnement (`staging`, `prod`) qui ne contient que les différences.
+
+![GitOps : le cluster s'aligne sur Git](img/02-gitops.png)
+
+Enfin, le **CT** : un rapport **Evidently** compare un lot récent aux données d'entraînement ;
+s'il détecte une dérive, il appelle un **webhook** qui lance un pipeline **Kubeflow** de
+ré-entraînement. Une **gate**, comme au Lab 3, ne promeut le nouveau modèle que s'il fait mieux
+que le champion (métrique principale et coût métier). Le nouveau modèle n'arrive en production
+que lorsqu'un commit le dépose dans `packaging/model/` : il repasse alors par la CI, puis par
+un **canary**, comme au Lab 5.
+
+![Le ré-entraînement continu et sa gate](img/03-ct.png)
+
+| Mot | En une phrase |
+|---|---|
+| CI / CD / CT | Intégration, déploiement et ré-entraînement continus : trois chaînes automatiques. |
+| Workflow, job, runner | Un fichier YAML de `.github/workflows/` ; ses étapes ; la VM de GitHub qui les exécute. |
+| GHCR | `ghcr.io`, le registry d'images de GitHub : la CI y publie, le cluster y tire. |
+| GitOps | Git décrit l'état voulu ; on change la production par un commit, pas par `kubectl`. |
+| Argo CD, Application | L'outil GitOps dans le cluster ; une Application relie un dossier de Git à un namespace. |
+| Kustomize : base, overlay | Des manifests communs, et un petit dossier de différences par environnement. |
+| selfHeal | Argo CD annule toute modification du cluster qui n'est pas dans Git. |
+| Webhook | Une URL qui reçoit un événement (ici, une dérive) et déclenche le ré-entraînement. |
+| Gate | Un contrôle automatique qui bloque la promotion d'un modèle moins bon. |
+
+> [!IMPORTANT]
+> **Au début de la séance (5 min)**
+>
+> ```bash
+> cd ~/mlops-cours-2026 && git switch main && git pull
+> git fetch upstream && git checkout upstream/main -- Makefile infra labs
+> git commit -m "Mise à jour du cours"          # « rien à commiter » : passez à la suite
+> (cd infra/airflow && docker compose down)      # Airflow n'est pas utilisé ici (≈ 4 Go)
+> kubectl -n kubeflow scale deploy --all --replicas=1   # Kubeflow, mis en pause au Lab 5, repart
+> free -g && df -h /                              # ≥ 3 Go disponibles, ≥ 10 Go de disque libre
+> make pf && curl -s localhost:5000/health; echo  # OK : MLflow répond
+> kubectl get isvc -A                             # scoring-model du Lab 5 : READY True
+> git ls-files packaging/model                    # model.onnx et metadata.json du Lab 4
+> ```
+>
+> **Pas d'InferenceService `scoring-model` ?** Le Lab 5 n'est pas terminé. Faites d'abord les
+> étapes 1 et 2 de ce lab (tests et CI : elles n'utilisent pas le cluster), puis les étapes 1 à
+> 3 du Lab 5, puis revenez à l'étape 3. **`packaging/model` vide ?** Refaites l'étape 1 du Lab 4
+> (export ONNX) et commitez le dossier.
+>
+> **Sur un PC de 16 Go**, gardez la VM à 10 Go (`VM_MEMORY=10240`, Lab 5) : Argo CD ajoute
+> ≈ 500 Mo, et Kubeflow doit tourner pour le ré-entraînement.
+>
+> **Vos pull requests vont dans VOTRE repo** : sur GitHub, vérifiez que *base repository* est
+> `VOTRE_USER/mlops-cours-2026`, et non le repo du cours.
+
 ## Plan du lab
 
 | # | Étape | Durée |
@@ -2351,6 +2425,9 @@ passait (1) ; contrôle ajouté qui la bloque, run rouge à l'appui (1,5) ; limi
 | Actions : `uv sync` échoue, `The lockfile needs to be updated` | `pyproject.toml` modifié sans `uv lock`. | `uv lock` en local, commiter `uv.lock`. |
 | Actions : le job `deploy-staging` échoue au push | Commit concurrent, ou branche `main` protégée. | Relancer le job (il fait `git pull --rebase`) ; autoriser `github-actions[bot]` à contourner la règle, ou passer par une PR. |
 | La CI ne se déclenche pas | Fichier hors des `paths`, ou Actions désactivées sur le fork. | Onglet Actions > activer ; `workflow_dispatch` pour un lancement manuel. |
+| Webhook ou `make kfp-ui` : `Connection refused`, pods `kubeflow` à 0/0 | Kubeflow encore en pause depuis le Lab 5. | `kubectl -n kubeflow scale deploy --all --replicas=1`, attendre `kubectl -n kubeflow get pods` tous `Running`, puis `make kfp-ui`. |
+| La PR n'apparaît pas dans votre repo, ou la CI ne tourne pas | PR ouverte vers le repo du cours (`base repository`). | Fermer cette PR ; en ouvrir une nouvelle avec `base repository` = votre repo (`https://github.com/VOTRE_USER/mlops-cours-2026/compare/main...lab/m6-cicd`). |
+| Pods `Pending` / `OOMKilled`, VM qui rame ou plante | Mémoire insuffisante (Argo CD + KServe + KFP). | Airflow arrêté ; VM à 10 Go sur un PC de 16 Go (`VM_MEMORY=10240`) ; fermer navigateur et Teams côté Windows ; `free -g`. |
 | `git push` refusé : `fetch first` | La CI ou le bot ont poussé entre-temps. | `git pull --rebase --autostash` puis `git push`. |
 | Argo CD : Application `Unknown`, `repository not found` | `repoURL` encore à `VOTRE_USER`, ou fork privé. | Corriger `k8s/argocd-app.yaml` et réappliquer ; fork public. |
 | Argo CD : `OutOfSync` mais aucune différence visible | Réconciliation pas encore passée, ou ressource modifiée hors Git. | Attendre 60 s ; `kubectl annotate application <app> -n argocd argocd.argoproj.io/refresh=hard --overwrite`. |

@@ -43,6 +43,95 @@ installe les signaux avant-coureurs : santé du service, distribution des scores
 > - Un canary KServe analysé par les métriques : promotion ou rollback décidé et appliqué
 >   par Git.
 
+## Les notions du lab en 10 minutes (à lire avant de commencer)
+
+Depuis le Lab 6, une nouvelle version part en production sans intervention humaine. Il faut
+donc savoir, sans regarder à la main, si ce qui tourne va bien. Or un modèle qui se dégrade ne
+plante pas : il répond `200 OK`, vite, avec des scores plausibles. Ce lab installe les
+instruments qui le voient.
+
+![Le Lab 7 en un coup d'œil](img/00-lab7-flux.png)
+
+On surveille **deux familles de signaux**. Les « 4 signaux d'or » du service (latence,
+trafic, erreurs, saturation) disent si le **service** va bien. Les signaux **du modèle**
+(distribution des scores, taux de refus global et par groupe, dérive des variables d'entrée)
+disent si le **modèle** se comporte comme prévu. Un modèle qui refuse soudain 90 % des demandes
+garde des signaux d'or parfaitement verts.
+
+**Prometheus** va lire (*scrape*), toutes les 15 secondes, la page `/metrics` de chaque pod
+désigné par un **PodMonitor**, et garde les valeurs dans le temps. **Grafana** les dessine,
+**Alertmanager** envoie les alertes. Trois types de métriques : le **Counter** (ne fait que
+monter : les prédictions), l'**Histogram** (valeurs rangées par tranches : latence, scores) et
+la **Gauge** (monte et descend : le score de dérive). On les interroge en **PromQL** :
+`rate()` donne la vitesse d'un compteur, `histogram_quantile(0.95, …)` le P95.
+
+La **dérive** des variables d'entrée est calculée par **Evidently** dans un **CronJob**
+(toutes les 15 minutes) : il compare les demandes de la dernière heure, relues dans **Loki**
+(où **Alloy** envoie les journaux des pods), aux données d'entraînement versionnées par DVC,
+avec le **PSI** (> 0,25 = dérive). Un job qui s'arrête ne peut pas être scrapé : il dépose ses
+résultats dans le **Pushgateway**, que Prometheus lit.
+
+![Qui produit quoi, qui lit quoi](img/01-architecture.png)
+
+Les alertes ne portent pas sur des seuils bruts (« latence > 200 ms ») mais sur un **SLO**,
+un objectif de service : 99,5 % des requêtes sans erreur sur 30 jours, soit un **budget
+d'erreur** de 0,5 %. On alerte quand ce budget part trop vite : c'est le **burn rate**. Chaque
+alerte pointe vers un **runbook**, la fiche qui dit quoi faire.
+
+![SLO, budget d'erreur et burn rate](img/02-budget.png)
+
+Enfin, ces mêmes métriques, étiquetées par **révision**, permettent de décider un **canary**
+sur des faits (étape 10) : un script compare la nouvelle version à la stable (erreurs, P95,
+distribution des scores, taux de refus) et décide promotion ou retour arrière, appliqué par
+un commit comme au Lab 6.
+
+| Mot | En une phrase |
+|---|---|
+| Scrape, PodMonitor | Prometheus va lire `/metrics` ; le PodMonitor lui dit quels pods lire. |
+| Counter, Histogram, Gauge | Monte seulement ; rangé par tranches ; monte et descend. |
+| PromQL, `rate()`, `histogram_quantile()` | Le langage de requête ; vitesse d'un compteur ; percentile (P95). |
+| Cardinalité | Une série par combinaison d'étiquettes : jamais de valeur libre dans une étiquette. |
+| PSI | Écart entre deux distributions : < 0,1 stable, > 0,25 dérive. |
+| CronJob, Pushgateway | Calcul lancé régulièrement ; boîte aux lettres où il dépose ses résultats. |
+| Loki, Alloy | Stockage des logs ; collecteur des logs de chaque pod. |
+| SLI, SLO, budget d'erreur | Ce qu'on mesure ; l'objectif ; ce qu'on a le droit de rater. |
+| Burn rate | Vitesse de consommation du budget (14,4 = budget du mois épuisé en 2 jours). |
+| Runbook | La fiche « que faire » attachée à chaque alerte. |
+
+> [!IMPORTANT]
+> **Au début de la séance (5 min)**
+>
+> ```bash
+> cd ~/mlops-cours-2026 && git switch main && git pull
+> git fetch upstream && git checkout upstream/main -- Makefile infra labs
+> git commit -m "Mise à jour du cours"            # « rien à commiter » : passez à la suite
+> (cd infra/airflow && docker compose down)        # Airflow n'est pas utilisé ici
+> kubectl -n kubeflow scale deploy --all --replicas=0   # pause jusqu'à l'étape 9
+> free -g && df -h /                                # ≥ 3 Go disponibles, ≥ 10 Go de disque libre
+> kubectl get isvc -A                               # scoring-model : READY True
+> kubectl get applications -n argocd 2>/dev/null    # Lab 6 : Synced / Healthy
+> ```
+>
+> **Le Lab 6 n'est pas terminé (pas d'Argo CD) ?** Priorité : finir les étapes 1 à 5 du
+> Lab 6, il est noté et le Lab 7 s'appuie dessus. Si vous êtes bloqués, les étapes 1 et 3 à 8
+> de ce lab se font quand même : à l'étape 2, remplacez la CI et le canary par un déploiement
+> à la main, comme au Lab 5 (seulement **sans** Argo CD, qui annulerait la modification) :
+>
+> ```bash
+> MODEL_VERSION=$(uv run python -c \
+>     "import json; print(json.load(open('packaging/model/metadata.json'))['model_version'])")
+> docker build -f packaging/Dockerfile -t localhost:5001/scoring-api:1.1.0 \
+>     --build-arg VERSION=1.1.0 --build-arg MODEL_VERSION="$MODEL_VERSION" .
+> docker push localhost:5001/scoring-api:1.1.0
+> kubectl patch isvc scoring-model -n scoring --type json -p \
+>     '[{"op":"replace","path":"/spec/predictor/containers/0/image","value":"localhost:5001/scoring-api:1.1.0"}]'
+> ```
+>
+> Les étapes 9.4 (ré-entraînement) et 10 (canary par Git) attendent le Lab 6.
+>
+> **Vos deux pull requests vont dans VOTRE repo** (*base repository* =
+> `VOTRE_USER/mlops-cours-2026`), pas dans le repo du cours.
+
 ## Plan du lab
 
 | # | Étape | Durée |
@@ -2244,6 +2333,9 @@ versionnée (1,5) ; alerte déclenchée puis résolue (1) ; runbook clair (0,5).
 
 | Symptôme | Cause probable | Solution |
 |---|---|---|
+| `kubectl patch` de l'image annulé au bout de quelques secondes | Argo CD (Lab 6) gère l'InferenceService (selfHeal). | Avec Argo CD, déployer par la CI et `pipelines.gitops` (étape 2) ; le déploiement à la main n'est prévu que sans Argo CD. |
+| Étape 9.4 : le webhook ou `make kfp-ui` ne répond pas | Kubeflow encore en pause (début de séance). | `kubectl -n kubeflow scale deploy --all --replicas=1`, attendre les pods `Running`. |
+| La PR n'apparaît pas dans votre repo, ou la CI ne tourne pas | PR ouverte vers le repo du cours. | Fermer cette PR ; en ouvrir une avec *base repository* = votre repo. |
 | Pods de kube-prom-stack `OOMKilled` | RAM insuffisante. | Réduire `retention` de Prometheus à 6h, mettre KFP en pause, augmenter la RAM de Docker à 12 Go. Ne pas recréer le cluster. |
 | node-exporter en `CreateContainerError` : `not a shared or slave mount` | Docker Desktop : racine du nœud kind non partagée. | `prometheus-node-exporter.hostRootFsMount.enabled: false` (déjà dans `values-monitoring.yaml`), puis `make monitoring`. |
 | `make monitoring` : `context deadline exceeded` | Images longues à tirer (première installation). | Relancer `make monitoring` (idempotent) ; `kubectl get pods -n monitoring -w`. |
@@ -2279,8 +2371,11 @@ versionnée (1,5) ; alerte déclenchée puis résolue (1) ; runbook clair (0,5).
 - **Drift des prédictions et performance** : surveiller la distribution des scores avec
   Evidently, puis joindre les labels réels quand ils arrivent (des mois plus tard) pour
   mesurer la performance (extension `drift-predictions` du projet).
-- **Histogrammes natifs** (Prometheus 3) : des quantiles précis sans choisir les bornes à
-  l'avance.
+- **Histogrammes natifs** : des quantiles précis sans choisir les bornes à l'avance. Stables
+  depuis Prometheus 3.8 (activation par `scrape_native_histograms: true` dans la configuration
+  de scrape) ; Kubernetes 1.37 les active par défaut pour les métriques de ses composants.
+  Références : [spécification Prometheus](https://prometheus.io/docs/specs/native_histograms/),
+  [blog Kubernetes, sept. 2026](https://kubernetes.io/blog/2026/09/11/kubernetes-v1-37-native-histograms-beta/).
 - **Grafana Alerting** : une alternative à Alertmanager, pratique pour alerter sur des requêtes
   Loki (taux d'erreurs dans les logs).
 
