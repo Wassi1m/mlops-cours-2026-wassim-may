@@ -14,7 +14,7 @@ nodes:
   - role: control-plane
     extraPortMappings:
       - containerPort: 80       # Ingress HTTP (labs suivants)
-        hostPort: 8088          # LOCAL (non commité) : port 80 du poste occupé par nginx
+        hostPort: 80
         protocol: TCP
       - containerPort: 443      # Ingress HTTPS
         hostPort: 443
