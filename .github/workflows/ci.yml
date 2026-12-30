@@ -108,6 +108,11 @@ jobs:
           docker run -d --name api -p 8000:8000 "$IMAGE"
           for _ in $(seq 1 30); do curl -fsS localhost:8000/health && break; sleep 1; done
           curl -fsS localhost:8000/version | tee /dev/stderr | grep -q "\"version\":\"${TAG}\""
+          # Mission Lab 6 : l'image sert le seuil du modèle versionné (pas un ENV oublié)
+          python3 -c "import json, sys, urllib.request as u; \
+          served = json.load(u.urlopen('http://localhost:8000/metadata'))['threshold']; \
+          model = json.load(open('packaging/model/metadata.json'))['threshold']; \
+          print(f'seuil servi {served} / modèle {model}'); sys.exit(served != model)"
           uv run --no-project --with pyyaml==6.0.3 --with pandas==2.3.3 \
             python -m pipelines.gitops payload > request.json
           curl -fsS -X POST localhost:8000/predict -H "Content-Type: application/json" \
