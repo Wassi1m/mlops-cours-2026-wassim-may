@@ -37,23 +37,29 @@ sans identifiant S3).
 - Déploiement par commit : staging `2.1.53` → `2.1.56` (changement de l'API) → `2.1.60`
   (modèle v10) → `2.1.64` (modèle v11, bot).
 
-### 1.2 Écart assumé : GitHub Actions et la source Git
+### 1.2 GitHub Actions : un démarrage très tardif, et la source Git du cluster
 
-Le workflow `.github/workflows/ci.yml` est écrit, validé (schéma GitHub Actions) et ses étapes
-ont été rejouées en local (tests : 37 OK ; test de fumée, voir `reports/mission-m6.md`). Mais
-**aucun runner GitHub n'a pris les jobs** de ce dépôt : `Lint + tests` est resté `queued`
-plus de 2 h, même après annulation et relance, alors que githubstatus.com indiquait « All
-Systems Operational » (aucun job n'avait encore jamais tourné sur ce fork). Les PR #9 à #11
-n'ont donc pas de CI verte et je ne les ai pas fusionnées moi-même. Pour mener le lab au bout,
-j'ai suivi l'**alternative locale de l'énoncé** (étape 2.4) :
+Le workflow `.github/workflows/ci.yml` est écrit et validé (schéma GitHub Actions). Pendant
+le lab, **aucun runner GitHub n'a pris les jobs** : `Lint + tests` est resté `queued` environ
+2 h 30, même après annulation et relance, alors que githubstatus.com indiquait « All Systems
+Operational » (premier job jamais exécuté sur ce fork). Pour ne pas bloquer le lab, j'ai suivi
+l'**alternative locale de l'énoncé** (étape 2.4) :
 
 - images construites par `pipelines.gitops local-ci` (mêmes étapes que la CI) et poussées sur
   `localhost:5001` ;
 - Argo CD lit un dépôt Git **servi dans le cluster** (`git-server.gitops-e2e`,
   `labs/m6-cicd/starter/git-server.yaml`, avec `apk add git-daemon` au démarrage : l'image
-  `alpine/git:v2.52.0` n'inclut plus `git daemon`), alimenté par la branche de déploiement ;
-  `GITOPS_REMOTE=local` pour les commits des outils. Le pare-feu du poste bloquant les
-  connexions du réseau kind, un `git daemon` sur le poste n'était pas joignable.
+  `alpine/git:v2.52.0` n'inclut plus `git daemon`) ; `GITOPS_REMOTE=local` pour les commits
+  des outils. Le pare-feu du poste bloquant les connexions du réseau kind, un `git daemon` sur
+  le poste n'était pas joignable.
+
+Vers 20:04, GitHub a finalement exécuté **tous** les runs en attente : les 9 runs de
+`CI scoring` sont verts (`reports/m6/img/github-actions.png`). Après la fusion des PR #9 à
+#11, le run de `main` a fait la chaîne complète : tests, image testée puis publiée sur GHCR
+(`ghcr.io/wassi1m/mlops-cours-2026-wassim-may/scoring-api:2.1.4`, package public, lisible sans
+authentification), puis le job `deploy-staging` a commité
+`gitops(staging): ghcr.io/wassi1m/mlops-cours-2026-wassim-may/scoring-api:2.1.4 [024e3fb]`.
+La chaîne CI GitHub → GHCR → commit GitOps fonctionne donc aussi.
 
 `k8s/argocd-app.yaml` (commité) pointe vers le fork GitHub
 (`https://github.com/Wassi1m/mlops-cours-2026-wassim-may.git` : le nom du fork diffère de
@@ -139,10 +145,10 @@ légers ou cache KFP sur les étapes inchangées, image de base pré-tirée sur 
 | Argo CD : prod pendant le canary 10 % | `reports/m6/img/argocd-prod-canary-10.png` |
 | KFP : run CT réussi (7 étapes) | `reports/m6/img/kfp-ct-run.png` |
 | KFP : rapport de la gate (version 10 PROMUE) | `reports/m6/img/kfp-gate-report.png` |
-
-Onglet Actions : aucun run vert possible (jobs restés `queued`, voir 1.2).
+| GitHub Actions : les 9 runs de CI scoring verts | `reports/m6/img/github-actions.png` |
 
 ![Argo CD](m6/img/argocd-applications.png)
 ![Run CT dans KFP](m6/img/kfp-ct-run.png)
 ![Gate de promotion](m6/img/kfp-gate-report.png)
 ![Canary 10 %](m6/img/argocd-prod-canary-10.png)
+![GitHub Actions](m6/img/github-actions.png)

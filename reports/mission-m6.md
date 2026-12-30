@@ -88,8 +88,9 @@ et le job `deploy-staging` ne tourne pas.
 
 ## 4. Les limites
 
-- **Pas de run GitHub Actions** : la preuve rejoue l'étape exacte du workflow en local ; elle
-  n'a pas pu être montrée dans l'onglet Actions (runners jamais attribués à ce dépôt).
+- **Preuve rejouée en local** : au moment de la mission, les runners GitHub ne prenaient pas
+  les jobs de ce dépôt ; la preuve rejoue l'étape exacte du workflow. Le contrôle ajouté
+  tourne désormais dans la CI GitHub (run de la PR #13 vert).
 - **Un seuil égal au fichier n'est pas un bon seuil** : si l'export ONNX écrit un mauvais seuil
   dans `metadata.json`, le contrôle passe. Il faudrait aussi le comparer au paramètre
   `decision_threshold` du run MLflow du champion (fait par `make check-m5`, pas par la CI, qui
