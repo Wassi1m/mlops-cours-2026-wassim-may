@@ -57,7 +57,7 @@ $ kubectl logs -n monitoring deploy/alert-sink | grep ALERTE
 ALERTE /slack ["[FIRING] ScoringGroupPositiveRateShift"]
 ```
 
-Capture : `reports/m7/img/mission-alerte-groupe-firing.png`.
+![ScoringGroupPositiveRateShift firing](m7/img/mission-alerte-groupe-firing.png)
 
 **Résolution** : incident arrêté à 20:35:42, trafic normal relancé → alerte inactive à
 20:36:04. `make check-m7` reste vert sur tout ce qu'il vérifiait (règles chargées, santé ok).
